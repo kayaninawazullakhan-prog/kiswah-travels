@@ -1,0 +1,219 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum Service {
+  FLIGHT
+  HOTEL
+  TRAIN
+  BUS
+  CAR
+  TRANSFER
+  CRUISE
+  HOLIDAY
+  ACTIVITY
+  INSURANCE
+  PARKING
+  CHAUFFEUR
+}
+
+// DRAFT -> REQUESTED | PENDING_PAYMENT -> PAID -> CONFIRMED | FAILED_NEEDS_ACTION -> CANCELLED -> REFUNDED
+enum BookingStatus {
+  DRAFT
+  REQUESTED
+  PENDING_PAYMENT
+  PAID
+  CONFIRMED
+  FAILED_NEEDS_ACTION
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(CUSTOMER)
+  currency     String?
+  locale       String?
+  createdAt    DateTime @default(now())
+
+  sessions     Session[]
+  resets       PasswordReset[]
+  travellers   Traveller[]
+  savedDests   SavedDestination[]
+  wishlist     WishlistItem[]
+  bookings     Booking[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+}
+
+model Traveller {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  firstName   String
+  lastName    String
+  dateOfBirth DateTime?
+  nationality String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
+
+model SavedDestination {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug   String
+
+  @@id([userId, slug])
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  service   Service
+  title     String
+  href      String
+  imageKey  String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  ref           String        @unique
+  userId        String?
+  user          User?         @relation(fields: [userId], references: [id])
+  service       Service
+  status        BookingStatus @default(DRAFT)
+  paymentStatus PaymentStatus @default(UNPAID)
+  providerId    String
+  providerRef   String?
+  offer         Json
+  travellers    Json
+  contact       Json
+  amountMinor   Int
+  currency      String
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  payments Payment[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  bookingId   String
+  booking     Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  gateway     String
+  gatewayRef  String        @unique
+  amountMinor Int
+  currency    String
+  status      PaymentStatus
+  createdAt   DateTime      @default(now())
+}
+
+model Destination {
+  slug      String   @id
+  name      String
+  country   String
+  region    String
+  blurb     String
+  imageKey  String
+  published Boolean  @default(true)
+  sortOrder Int      @default(0)
+}
+
+model Promotion {
+  id          String    @id @default(cuid())
+  title       String
+  description String
+  code        String?
+  imageKey    String
+  active      Boolean   @default(true)
+  endsAt      DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model ContentBlock {
+  key   String @id
+  value Json
+}
+
+model ProviderSetting {
+  service    Service
+  providerId String
+  enabled    Boolean @default(false)
+  notes      String?
+
+  @@id([service, providerId])
+}
+
+model Enquiry {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  message   String
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String
+  meta      Json?
+  createdAt DateTime @default(now())
+}
+
+model OfferCache {
+  id        String   @id
+  payload   Json
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
