@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 
 // Validated, server-side only. Never import this file from a client component.
@@ -28,7 +29,14 @@ let cached: z.infer<typeof schema> | null = null;
 export function env() {
   if (!cached) {
     const blank = (v?: string) => (v === "" ? undefined : v);
-    const raw = Object.fromEntries(Object.keys(schema.shape).map((k) => [k, blank(process.env[k])]));
+    const raw: Record<string, string | undefined> = Object.fromEntries(
+      Object.keys(schema.shape).map((k) => [k, blank(process.env[k])]),
+    );
+    // Fallback for hosted demos: if AUTH_SECRET is not set, derive a stable server-only
+    // secret from DATABASE_URL (itself private). Set AUTH_SECRET to override.
+    if (!raw.AUTH_SECRET && raw.DATABASE_URL) {
+      raw.AUTH_SECRET = createHash("sha256").update("kiswah-auth:" + raw.DATABASE_URL).digest("hex");
+    }
     const parsed = schema.safeParse(raw);
     if (!parsed.success) {
       throw new Error("Invalid environment: " + parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
