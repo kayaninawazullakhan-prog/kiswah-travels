@@ -35,10 +35,13 @@ export async function registerAction(_: FormState, fd: FormData): Promise<FormSt
   if (!parsed.success) return fieldErrors(parsed.error);
   const { name, email: mail, password: pw } = parsed.data;
   if (await prisma.user.findUnique({ where: { email: mail } })) return { error: "An account with this email already exists. Try signing in." };
-  const user = await prisma.user.create({ data: { name, email: mail, passwordHash: await hashPassword(pw) } });
+  // First admin: the address in ADMIN_EMAIL becomes admin on sign-up, but only while no admin exists yet.
+  const ownerEmail = env().ADMIN_EMAIL?.trim().toLowerCase();
+  const makeAdmin = !!ownerEmail && mail === ownerEmail && !(await prisma.user.findFirst({ where: { role: "ADMIN" }, select: { id: true } }));
+  const user = await prisma.user.create({ data: { name, email: mail, passwordHash: await hashPassword(pw), ...(makeAdmin ? { role: "ADMIN" as const } : {}) } });
   await createSession(user.id, (await headers()).get("user-agent"));
-  logger.info("user registered", { userId: user.id });
-  redirect(safeNext(fd.get("next")));
+  logger.info("user registered", { userId: user.id, admin: makeAdmin });
+  redirect(makeAdmin ? "/admin" : safeNext(fd.get("next")));
 }
 
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12); // keeps timing similar when the user does not exist
